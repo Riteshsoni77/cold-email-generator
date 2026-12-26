@@ -4,6 +4,11 @@ import { ChatGroq } from "@langchain/groq";
 import { CheerioWebBaseLoader } from "@langchain/community/document_loaders/web/cheerio";
 import { PromptTemplate } from "@langchain/core/prompts";
 import { JsonOutputParser } from "@langchain/core/output_parsers";
+import { ChromaClient } from "chromadb";
+import { DefaultEmbeddingFunction } from "@chroma-core/default-embed";
+import fs from "fs";
+import csv from "csv-parser";
+
 
 
 const app = express();
@@ -25,6 +30,12 @@ function createLlm() {
     maxTokens: 1200,
   });
 }
+
+const chromaClient = new ChromaClient({
+    path: process.env.CHROMA_URL || "http://localhost:8000",
+});
+
+const embeddingFunction = new DefaultEmbeddingFunction();
 
 const jobExtractionPrompt = PromptTemplate.fromTemplate(`
 
@@ -81,6 +92,68 @@ app.get("/getjobdata", async (req, res) => {
     });
   }
 });
+
+
+
+
+
+async function importCSVToChroma(filePath, collectionName) {
+
+try {
+ if (!fs.existsSync(filePath)) {
+      throw new Error(`File not found: ${filePath}`);
+    }
+    const records = [];
+
+    const stream = fs.createReadStream(filePath);
+
+    for await (const row of stream.pipe(csv())) {
+        records.push(row);
+    }
+    console.log("CSV Records:", records.length);
+
+    const collection = await chromaClient.getOrCreateCollection({
+        name: collectionName,
+        embeddingFunction,
+    });
+
+   
+    const ids = [];
+    const documents = [];
+    const metadatas = [];
+
+    records.forEach((row, index) => {
+
+        ids.push(`id_${index}`);
+
+        // Text that ChromaDB will convert into embeddings
+        documents.push(
+            `${row.Techstack} ${row.Links}`
+        );
+
+        metadatas.push({
+            techstack: row.Techstack || "unknown",
+            link: row.Links || "",
+        });
+
+    });
+
+    await collection.upsert({
+        ids,
+        documents,
+        metadatas,
+    });
+
+    console.log(`Successfully imported ${records.length} records.`);
+    console.log(records);
+  }catch(error){
+    console.error("Error importing CSV to ChromaDB:", error.message);
+    throw error;
+  }
+}
+
+// importCSVToChroma('./my_portfolio-2.csv', 'job_collection');
+
 
 
 

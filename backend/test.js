@@ -4,8 +4,16 @@ import { ChromaClient } from "chromadb";
 import { DefaultEmbeddingFunction } from "@chroma-core/default-embed";
 import "dotenv/config";
 
+
+
+const chromaUrl = new URL(
+    process.env.CHROMA_URL || "http://localhost:8000"
+);
+
 const chromaClient = new ChromaClient({
-    path: process.env.CHROMA_URL || "http://localhost:8000",
+    ssl: chromaUrl.protocol === "https:",
+    host: chromaUrl.hostname,
+    port: Number(chromaUrl.port || 8000),
 });
 
 const embeddingFunction = new DefaultEmbeddingFunction();
